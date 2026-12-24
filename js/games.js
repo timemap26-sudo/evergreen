@@ -1,26 +1,10 @@
-// 八個遊戲。每個遊戲的 create(api) 回傳 { update(dt), draw(g) }。
+// 十二個遊戲（球類在 sports.js）。每個遊戲的 create(api) 回傳 { update(dt), draw(g) }。
 // 難度 lv：0 輕鬆、1 標準、2 挑戰
 import { figure, sfx, say, rnd, pick, pickNot, shuffle } from './kit.js';
+import { t as tl, tr, num } from './i18n.js';
+import { TAU, PINE, RED, BLUE, SUN, dist, text, ring, handDot } from './draw.js';
+import { tennis, pingpong, bowling, golf } from './sports.js';
 
-const TAU = Math.PI * 2;
-const FONT = '"PingFang TC","Noto Sans TC","Noto Sans CJK TC",system-ui,sans-serif';
-const PINE = '#0f5c46', RED = '#d63a22', BLUE = '#1f5fc4', SUN = '#ffc53d';
-const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-
-function text(g, s, x, y, size, color = '#fff', weight = 800) {
-  g.font = `${weight} ${size}px ${FONT}`; g.fillStyle = color;
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, x, y);
-}
-function ring(g, x, y, r, k, color = SUN) {
-  g.lineWidth = Math.max(8, r * .16); g.lineCap = 'round';
-  g.strokeStyle = 'rgba(255,255,255,.45)'; g.beginPath(); g.arc(x, y, r, 0, TAU); g.stroke();
-  if (k > 0) { g.strokeStyle = color; g.beginPath(); g.arc(x, y, r, -TAU / 4, -TAU / 4 + TAU * Math.min(1, k)); g.stroke(); }
-}
-function handDot(g, p, r, color, label) {
-  g.globalAlpha = .85; g.fillStyle = color; g.beginPath(); g.arc(p.x, p.y, r, 0, TAU); g.fill();
-  g.globalAlpha = 1; g.lineWidth = 5; g.strokeStyle = '#fff'; g.stroke();
-  if (label) text(g, label, p.x, p.y, r * 1.1);
-}
 // 記錄「同一件事持續了多久」
 class Hold {
   key = null; t = 0;
@@ -54,16 +38,16 @@ function exercise(api) {
   const reps = [4, 6, 8][api.lv];
   let i = -1, n = 0, half = false, demo = 0, side = 0, wait = 0, idle = 0, done = 0, total = 0, move;
   const hold = new Hold();
-  const show = () => api.panel(`<div class="demo">${figure(side ? move.b : move.a)}</div><h2>${move.name}</h2><p>${move.tip}</p>
+  const show = () => api.panel(`<div class="demo">${figure(side ? move.b : move.a)}</div><h2>${tl(move.name)}</h2><p>${tl(move.tip)}</p>
     <div class="dots">${Array.from({ length: reps }, (_, k) => `<i class="${k < n ? 'on' : ''}"></i>`).join('')}</div>
-    <button class="skip" data-skip>跳過這個動作</button>`, 'side');
+    <button class="skip" data-skip>${tl('跳過這個動作')}</button>`, 'side');
   const next = () => {
     i++;
     if (i < MOVES.length && MOVES[i].knees && !api.body?.kneesOk) i++; // 鏡頭看不到腿就不做抬腿
     if (i >= MOVES.length) {
-      return api.finish({ score: total, unit: '下', stars: done >= 4 ? 3 : done >= 2 ? 2 : 1, detail: `完成 ${done} 個動作，全身都活動到了` });
+      return api.finish({ score: total, unit: '下', stars: done >= 4 ? 3 : done >= 2 ? 2 : 1, detail: tr`完成 ${done} 個動作，全身都活動到了` });
     }
-    move = MOVES[i]; n = 0; half = false; wait = 0; side = 0; idle = 0; hold.step(null, 0); show(); say(`${move.name}。${move.tip}`);
+    move = MOVES[i]; n = 0; half = false; wait = 0; side = 0; idle = 0; hold.step(null, 0); show(); say(tl(move.name) + tl('。') + tl(move.tip));
   };
   api.onSkip = next;
   next();
@@ -72,7 +56,7 @@ function exercise(api) {
       if (wait > 0) { wait -= dt; if (wait <= 0) next(); return; }
       demo += dt; idle += dt;
       if (demo > 1.5) { demo = 0; side ^= 1; show(); }
-      if (idle > 14) { idle = 0; say(`${move.tip}。做不到可以跳過`); }
+      if (idle > 14) { idle = 0; say(tr`${move.tip}。做不到可以跳過`); }
       const want = half ? move.tb : move.ta;
       if (hold.step(want(api.body) ? half : null, dt) > .2 && hold.key !== null) {
         hold.step(null, 0); idle = 0;
@@ -108,7 +92,7 @@ function fruit(api) {
       if (time <= 0) {
         const avg = react.length ? react.reduce((a, b) => a + b, 0) / react.length : 0;
         const rate = score / Math.max(1, seen);
-        return api.finish({ score, unit: '顆', stars: rate > .8 ? 3 : rate > .5 ? 2 : 1, detail: avg ? `平均 ${avg.toFixed(1)} 秒摘到一顆` : '下次把手伸出去碰水果' });
+        return api.finish({ score, unit: '顆', stars: rate > .8 ? 3 : rate > .5 ? 2 : 1, detail: avg ? tr`平均 ${num(avg, 1)} 秒摘到一顆` : '下次把手伸出去碰水果' });
       }
       if (list.length < max && gap <= 0) { spawn(); gap = [.5, .6, .5][api.lv]; }
       list = list.filter(f => {
@@ -184,7 +168,7 @@ function command(api) {
   let i = 0, ok = 0, react = [], cur = null, t = 0, wait = .1, restT = 0, nag = 0;
   const hold = new Hold();
   const draw = () => {
-    const c = cur; api.panel(`<div class="order ${c.flip ? 'flip' : ''}"><b>${c.flip ? '相反做' : '照著做'}</b><h2>${POSES[c.k].name}</h2></div>`, 'top');
+    const c = cur; api.panel(`<div class="order ${c.flip ? 'flip' : ''}"><b>${tl(c.flip ? '相反做' : '照著做')}</b><h2>${tl(POSES[c.k].name)}</h2></div>`, 'top');
   };
   return {
     update(dt) {
@@ -193,16 +177,16 @@ function command(api) {
       if (!cur) {
         if (i >= rounds) {
           const avg = react.length ? react.reduce((a, b) => a + b, 0) / react.length : 0;
-          return api.finish({ score: ok, unit: '題', of: rounds, stars: ok >= 10 ? 3 : ok >= 6 ? 2 : 1, detail: avg ? `平均反應 ${avg.toFixed(1)} 秒` : '慢慢來，多玩幾次就會更順' });
+          return api.finish({ score: ok, unit: '題', of: rounds, stars: ok >= 10 ? 3 : ok >= 6 ? 2 : 1, detail: avg ? tr`平均反應 ${num(avg, 1)} 秒` : '慢慢來，多玩幾次就會更順' });
         }
         // 先把手放下，才出下一題
         restT = now === 'rest' ? restT + dt : 0; nag += dt;
-        if (nag > .8 && nag - dt <= .8) api.panel('<div class="order calm"><h2>手放下</h2></div>', 'top');
+        if (nag > .8 && nag - dt <= .8) api.panel(`<div class="order calm"><h2>${tl('手放下')}</h2></div>`, 'top');
         if (nag > 5) { nag = 1; say('請把手放下'); }
         if (restT < .35) return;
         const k = pick(api.lv ? ['L', 'R', 'sL', 'sR'] : ['L', 'R']), flip = i > 1 && Math.random() < odds;
         cur = { k, flip, want: flip ? MIRROR[k] : k }; i++; t = 0; restT = 0; nag = 0; hold.step(null, 0);
-        api.progress(i, rounds); draw(); say((flip ? '相反，' : '') + POSES[k].name); return;
+        api.progress(i, rounds); draw(); say(flip ? tr`相反，${POSES[k].name}` : POSES[k].name); return;
       }
       t += dt; api.bar(1 - t / limit);
       const h = hold.step(now, dt);
@@ -210,7 +194,7 @@ function command(api) {
         if (good) { ok++; react.push(t); api.score(ok); sfx.good(); } else sfx.soft();
         api.cheer(msg, !good); cur = null; wait = good ? .9 : 1.6; api.bar(0);
       };
-      const right = `要${POSES[cur.want].name}`;
+      const right = tr`要${POSES[cur.want].name}`;
       if (now === cur.want && h > .22) answer(true, pick(['答對了！', '好反應！', '真厲害！']));
       else if (now === MIRROR[cur.want] && h > .6) answer(false, right);
       else if (t > limit) answer(false, right);
@@ -229,10 +213,10 @@ function moves(api) {
   let round = 0, len = 2, seq = [], phase = 'new', k = 0, t = 0, lives = 3, best = 0, ok = 0, idle = 0;
   const hold = new Hold();
   const dots = () => `<div class="dots">${seq.map((_, j) => `<i class="${j < k ? 'on' : ''}"></i>`).join('')}</div>`;
-  const showStep = () => { api.panel(`<div class="demo big">${figure(POSES[seq[k]])}</div><h2>${POSES[seq[k]].name}</h2>`, 'mid'); say(POSES[seq[k]].name); };
-  const askStep = () => api.panel(`<h2>換您做，第 ${k + 1} 個動作</h2>${dots()}`, 'top');
-  const watch = (msg) => { phase = 'intro'; t = 0; k = 0; api.panel(`<h2>${msg}</h2><p>共 ${seq.length} 個動作</p>`, 'mid'); say(`${msg}，共${seq.length}個動作`); };
-  const end = () => api.finish({ score: best, unit: '個', prefix: '最多記住', stars: ok >= 5 ? 3 : ok >= 2 ? 2 : 1, detail: `答對 ${ok} 回合` });
+  const showStep = () => { api.panel(`<div class="demo big">${figure(POSES[seq[k]])}</div><h2>${tl(POSES[seq[k]].name)}</h2>`, 'mid'); say(POSES[seq[k]].name); };
+  const askStep = () => api.panel(`<h2>${tr`換您做，第 ${k + 1} 個動作`}</h2>${dots()}`, 'top');
+  const watch = (msg) => { phase = 'intro'; t = 0; k = 0; api.panel(`<h2>${tl(msg)}</h2><p>${tr`共 ${seq.length} 個動作`}</p>`, 'mid'); say(tr`${msg}，共${seq.length}個動作`); };
+  const end = () => api.finish({ score: best, unit: '個', prefix: '最多記住', stars: ok >= 5 ? 3 : ok >= 2 ? 2 : 1, detail: tr`答對 ${ok} 回合` });
   return {
     update(dt) {
       t += dt; api.lives(lives);
@@ -252,7 +236,7 @@ function moves(api) {
         // 剛做完的上一個動作、或手放下休息，不算錯
         } else if ((now && now !== 'rest' && now !== seq[k - 1] && h > 1.5) || idle > 14) {
           lives--; sfx.soft(); phase = 'miss'; t = 0;
-          api.panel(`<div class="demo">${figure(POSES[seq[k]])}</div><h2>是${POSES[seq[k]].name}</h2>`, 'mid'); say(`沒關係，是${POSES[seq[k]].name}`);
+          api.panel(`<div class="demo">${figure(POSES[seq[k]])}</div><h2>${tr`是${POSES[seq[k]].name}`}</h2>`, 'mid'); say(tr`沒關係，是${POSES[seq[k]].name}`);
         }
       } else if (phase === 'miss') { if (t > 2.6) { if (lives <= 0) return end(); watch('再看一次'); }
       } else if (phase === 'rest' && t > 2) phase = 'new';
@@ -301,7 +285,7 @@ function cards(api) {
       cur = v > 1.35 ? null : { x: box.x0 + Math.min(1, Math.max(0, u)) * (box.x1 - box.x0), y: box.y0 + Math.min(1, Math.max(0, v)) * (box.y1 - box.y0) };
       if (wait > 0) {
         wait -= dt;
-        if (wait <= 0) { open.forEach(c => { c.up = false; }); open = []; if (found === pairs) return api.finish({ score: Math.max(1, Math.round(100 * pairs / Math.max(pairs, tries))), unit: '分', stars: tries <= pairs * 1.5 ? 3 : tries <= pairs * 2.5 ? 2 : 1, detail: `翻了 ${tries} 次，用時 ${Math.round(t)} 秒` }); }
+        if (wait <= 0) { open.forEach(c => { c.up = false; }); open = []; if (found === pairs) return api.finish({ score: Math.max(1, Math.round(100 * pairs / Math.max(pairs, tries))), unit: '分', stars: tries <= pairs * 1.5 ? 3 : tries <= pairs * 2.5 ? 2 : 1, detail: tr`翻了 ${tries} 次，用時 ${Math.round(t)} 秒` }); }
         return;
       }
       const on = cur && deck.findIndex(c => !c.up && cur.x > c.x - 11 && cur.x < c.x + c.w + 11 && cur.y > c.y - 11 && cur.y < c.y + c.h + 11);
@@ -360,20 +344,20 @@ function rps(api) {
       if (!cur) {
         if (i >= rounds) {
           const avg = react.length ? react.reduce((a, b) => a + b, 0) / react.length : 0;
-          return api.finish({ score: ok, unit: '題', of: rounds, stars: ok >= 8 ? 3 : ok >= 5 ? 2 : 1, detail: avg ? `平均反應 ${avg.toFixed(1)} 秒` : '手靠近鏡頭一點會更清楚' });
+          return api.finish({ score: ok, unit: '題', of: rounds, stars: ok >= 8 ? 3 : ok >= 5 ? 2 : 1, detail: avg ? tr`平均反應 ${num(avg, 1)} 秒` : '手靠近鏡頭一點會更清楚' });
         }
         const want = pickNot(Object.keys(RPS), prev), ask = pick(asks);
         const mine = ask === 'tie' ? want : Object.keys(RPS).find(m => (ask === 'win' ? WIN : LOSE)[m] === want);
         prev = want; cur = { want, ask, mine }; i++; t = 0; carry = shape(); hold.step(null, 0);
         api.progress(i, rounds);
-        api.panel(`<div class="rps"><span class="hand">${RPS[mine][0]}</span><div><p>我出${RPS[mine][1]}</p><h2 class="${ask}">${ASK[ask]}</h2></div></div>`, 'top');
-        say(`我出${RPS[mine][1]}，${ASK[ask]}`); return;
+        api.panel(`<div class="rps"><span class="hand">${RPS[mine][0]}</span><div><p>${tr`我出${RPS[mine][1]}`}</p><h2 class="${ask}">${tl(ASK[ask])}</h2></div></div>`, 'top');
+        say(tr`我出${RPS[mine][1]}，${ASK[ask]}`); return;
       }
       t += dt; api.bar(1 - t / limit);
       const now = shape(), h = hold.step(now, dt); if (now !== carry) carry = '';
       const answer = (good) => {
         if (good) { ok++; react.push(t); api.score(ok); sfx.good(); } else sfx.soft();
-        api.cheer(good ? pick(['答對了！', '好棒！', '真聰明！']) : `要出${RPS[cur.want][1]} ${RPS[cur.want][0]}`, !good);
+        api.cheer(good ? pick(['答對了！', '好棒！', '真聰明！']) : tr`要出${RPS[cur.want][1]} ${RPS[cur.want][0]}`, !good);
         cur = null; wait = good ? 1.1 : 2.2; api.bar(0);
       };
       if (now === cur.want && h > .4) answer(true);
@@ -391,11 +375,11 @@ function maths(api) {
   const make = () => {
     for (;;) {
       let q, a, s;
-      if (api.lv === 0) { const x = n(1, 4), y = n(1, 5 - x); a = x + y; q = `${x} + ${y}`; s = `${x}加${y}`; }
+      if (api.lv === 0) { const x = n(1, 4), y = n(1, 5 - x); a = x + y; q = `${x} + ${y}`; s = tr`${x}加${y}`; }
       else if (api.lv === 1) {
-        if (Math.random() < .5) { const x = n(1, 8), y = n(1, 10 - x); a = x + y; q = `${x} + ${y}`; s = `${x}加${y}`; }
-        else { const x = n(4, 15), y = n(Math.max(1, x - 10), x - 1); a = x - y; q = `${x} − ${y}`; s = `${x}減${y}`; }
-      } else { const x = n(2, 9), y = n(2, 9), z = n(1, x + y - 1); a = x + y - z; q = `${x} + ${y} − ${z}`; s = `${x}加${y}減${z}`; }
+        if (Math.random() < .5) { const x = n(1, 8), y = n(1, 10 - x); a = x + y; q = `${x} + ${y}`; s = tr`${x}加${y}`; }
+        else { const x = n(4, 15), y = n(Math.max(1, x - 10), x - 1); a = x - y; q = `${x} − ${y}`; s = tr`${x}減${y}`; }
+      } else { const x = n(2, 9), y = n(2, 9), z = n(1, x + y - 1); a = x + y - z; q = `${x} + ${y} − ${z}`; s = tr`${x}加${y}減${z}`; }
       if (a >= 1 && a <= 10 && a !== prev) return { q, a, s };
     }
   };
@@ -405,17 +389,17 @@ function maths(api) {
       if (!cur) {
         if (i >= rounds) {
           const avg = react.length ? react.reduce((a, b) => a + b, 0) / react.length : 0;
-          return api.finish({ score: ok, unit: '題', of: rounds, stars: ok >= 8 ? 3 : ok >= 5 ? 2 : 1, detail: avg ? `平均 ${avg.toFixed(1)} 秒答一題` : '手指張開、面向鏡頭會更清楚' });
+          return api.finish({ score: ok, unit: '題', of: rounds, stars: ok >= 8 ? 3 : ok >= 5 ? 2 : 1, detail: avg ? tr`平均 ${num(avg, 1)} 秒答一題` : '手指張開、面向鏡頭會更清楚' });
         }
         cur = make(); prev = cur.a; i++; t = 0; hold.step(null, 0); api.progress(i, rounds);
-        api.panel(`<h2 class="sum">${cur.q} = ？</h2><p>${cur.a > 5 || api.lv ? '用兩隻手的手指比出答案' : '用手指比出答案'}</p>`, 'top'); say(`${cur.s}等於多少`); return;
+        api.panel(`<h2 class="sum">${cur.q} = ？</h2><p>${tl(cur.a > 5 || api.lv ? '用兩隻手的手指比出答案' : '用手指比出答案')}</p>`, 'top'); say(tr`${cur.s}等於多少`); return;
       }
       t += dt; api.bar(1 - t / limit);
       const sum = api.hands.reduce((s, h) => s + h.count, 0), h = hold.step(sum, dt);
       const good = sum === cur.a && h > .8;
       if (good || t > limit) {
         if (good) { ok++; react.push(t); api.score(ok); sfx.good(); } else sfx.soft();
-        api.cheer(good ? `答對了，是 ${cur.a}！` : `答案是 ${cur.a}`, !good); if (good) say('答對了'); else say(`答案是${cur.a}`);
+        api.cheer(good ? tr`答對了，是 ${cur.a}！` : tr`答案是 ${cur.a}`, !good); if (good) say('答對了'); else say(tr`答案是 ${cur.a}`);
         cur = null; wait = good ? 1.3 : 2.4; api.bar(0);
       }
     },
@@ -424,7 +408,7 @@ function maths(api) {
       if (api.hands.length) {
         const sum = api.hands.reduce((s, h) => s + h.count, 0), y = api.H - 90;
         g.fillStyle = 'rgba(9,40,31,.85)'; g.beginPath(); g.roundRect(api.W / 2 - 150, y - 50, 300, 100, 26); g.fill();
-        text(g, `您比 ${sum}`, api.W / 2, y + 2, 54);
+        text(g, tr`您比 ${sum}`, api.W / 2, y + 2, 54);
       }
     },
   };
@@ -432,6 +416,14 @@ function maths(api) {
 
 const em = (e, x, y, s = 34) => `<text x="${x}" y="${y}" font-size="${s}" text-anchor="middle">${e}</text>`;
 export const GAMES = [
+  { id: 'tennis', name: '網球', type: '球類', kind: 'pose', create: tennis,
+    art: figure({ L: 'side', R: 'up', extra: em('🎾', 38, 46, 34) }), how: ['球會飛到您的左邊或右邊', '圓圈變黃色時，揮手打球', '左手、右手都有球拍'] },
+  { id: 'pingpong', name: '桌球', type: '球類', kind: 'pose', create: pingpong,
+    art: figure({ L: 'down', R: 'side', extra: em('🏓', 166, 66, 46) }), how: ['球會飛到您的面前', '把球拍移過去，把球擋回去', '連續越多球，球會越快'] },
+  { id: 'bowling', name: '保齡球', type: '球類', kind: 'pose', create: bowling,
+    art: figure({ L: 'side', R: 'down', extra: em('🎳', 160, 186, 58) }), how: ['箭頭會左右移動', '對準球瓶時，手從下往上甩', '一共五局，每局兩球'] },
+  { id: 'golf', name: '高爾夫', type: '球類', kind: 'pose', create: golf,
+    art: figure({ L: 'chest', R: 'chest', extra: em('⛳', 164, 184, 58) }), how: ['雙手往旁邊舉起來', '指針走到旗子時，往另一邊揮', '一共六洞，越準分數越高'] },
   { id: 'exercise', name: '長青體操', type: '筋骨', kind: 'pose', create: exercise, mins: 4,
     art: figure({ L: 'up', R: 'up' }), how: ['看示範小人，跟著慢慢做', '做到了會自動幫您數', '不趕時間，做不到就跳過'] },
   { id: 'fruit', name: '採水果', type: '筋骨', kind: 'pose', create: fruit, mins: 1,
@@ -447,6 +439,5 @@ export const GAMES = [
   { id: 'rps', name: '動腦猜拳', type: '腦力', kind: 'hand', create: rps, mins: 2,
     art: '<svg class="fig" viewBox="0 0 200 200" aria-hidden="true">' + em('✊', 52, 92, 74) + em('✌️', 148, 92, 74) + em('✋', 100, 178, 74) + '</svg>', how: ['我先出拳，再看題目', '有時要贏我，有時要輸給我', '手舉到胸前，面向鏡頭'] },
   { id: 'maths', name: '手指算數', type: '腦力', kind: 'hand', create: maths, mins: 2,
-    art: '<svg class="fig" viewBox="0 0 200 200" aria-hidden="true"><text x="100" y="82" font-size="62" font-weight="800" fill="#fff" text-anchor="middle">3+2</text>' + em('🖐️', 100, 176, 84) + '</svg>', how: ['看題目，心裡算一算', '用手指比出答案', '手指張開，面向鏡頭'] },
+    art: '<svg class="fig" viewBox="0 0 200 200" aria-hidden="true"><text x="100" y="82" font-size="62" font-weight="800" fill="currentColor" text-anchor="middle">3+2</text>' + em('🖐️', 100, 176, 84) + '</svg>', how: ['看題目，心裡算一算', '用手指比出答案', '手指張開，面向鏡頭'] },
 ];
-export { text };
