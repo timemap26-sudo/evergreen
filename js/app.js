@@ -1,8 +1,9 @@
-import { store, unlockAudio, sfx, say, hush, figure, dayKey } from './kit.js';
+import { store, unlockAudio, sfx, say, hush, music, loadVoice, figure, dayKey } from './kit.js';
 import { GAMES } from './games.js';
 import { text } from './draw.js';
 import * as vision from './vision.js';
 import { openShop } from './shop.js';
+import { openOnline } from './online.js';
 import { t, tr, unit, locale } from './i18n.js';
 
 const $ = (s) => document.querySelector(s);
@@ -10,8 +11,9 @@ const screen = $('#screen'), stage = $('#stage'), cv = $('#cv'), g = cv.getConte
 const cover = $('#cover'), panel = $('#panel'), cheer = $('#cheer');
 const LEVELS = ['輕鬆', '標準', '挑戰'];
 const COMBO = ['exercise', 'tennis', 'moves', 'rps'];
-const TABS = [['球類運動', ['球類']], ['動動身體', ['筋骨', '反應']], ['動動腦', ['記憶', '腦力']]];
-const GOAL = { 球類: '全身運動', 筋骨: '活動筋骨', 反應: '練反應', 記憶: '練記憶', 腦力: '練腦力' };
+const FIELD = ['球類', '水上']; // 在 3D 場地上玩的
+const TABS = [['運動場', FIELD], ['動動身體', ['筋骨', '反應']], ['動動腦', ['記憶', '腦力']]];
+const GOAL = { 球類: '全身運動', 水上: '活動肩膀', 筋骨: '活動筋骨', 反應: '練反應', 記憶: '練記憶', 腦力: '練腦力' };
 let tab = 0;
 let queue = [], run = null, token = 0, after = null;
 
@@ -19,7 +21,7 @@ let queue = [], run = null, token = 0, after = null;
 function home() {
   $('#exit').textContent = t('✕ 結束');
   token++; run = null; after = null; queue = [];
-  vision.stopCamera(); vision.reset(); unlockScreen(); hush();
+  vision.stopCamera(); vision.reset(); unlockScreen(); hush(); music(false);
   stage.hidden = true; screen.hidden = false;
   const today = store.played(new Date());
   let days = 0;
@@ -34,13 +36,15 @@ function home() {
       <div class="sizes" role="group" aria-label="${t('字體大小')}">${['標準字體', '大字體', '特大字體'].map((n, i) => `<button data-size="${i}" aria-label="${t(n)}">${store.lang === 'zh' ? '字' : 'A'}</button>`).join('')}</div>
       <button class="pill" id="sound"></button></header>
     <section class="heroes"><button class="hero" id="combo"><span><b>${t('今日運動')}</b><em>${t('4 個遊戲，約 10 分鐘')}</em><span class="week" role="img" aria-label="${tr`最近七天運動了 ${days} 天`}">${week}</span></span></button>
-      <button class="hero help" id="shop"><span><b>${t('生活幫手')}</b><em>${t('訂便當、問候、接送')}</em></span><img src="art/couple.svg" alt=""></button></section>
+      <button class="hero help" id="shop"><span><b>${t('生活幫手')}</b><em>${t('訂便當、問候、接送')}</em></span><img src="art/couple.svg" alt=""></button>
+      <button class="hero pray" id="bless"><span><b>${t('線上祈福')}</b><em>${t('拜拜、念經、禱告')}</em></span><span class="lamp" aria-hidden="true">🪷</span></button></section>
     <nav class="tabs three" aria-label="${t('遊戲')}">${TABS.map(([n], i) => `<button data-tab="${i}">${t(n)}</button>`).join('')}</nav><section class="grid"></section>
     <footer class="foot"><p>${t('請坐在穩固的椅子上玩。頭暈、胸悶或疼痛，請馬上休息。')}</p></footer></div>`;
   screen.scrollTop = 0; scrollTo(0, 0);
   const showTab = (i) => {
     tab = i; screen.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.tab === i));
-    $('.grid').innerHTML = GAMES.filter(x => TABS[tab][1].includes(x.type)).map(x => `<button class="tile t${x.type}" data-id="${x.id}">
+    const list = GAMES.filter(x => TABS[tab][1].includes(x.type)); $('.grid').style.setProperty('--n', Math.max(4, list.length));
+    $('.grid').innerHTML = list.map(x => `<button class="tile t${x.type}" data-id="${x.id}">
       ${today.includes(x.id) ? `<span class="ok" aria-label="${t('今天玩過')}">✓</span>` : ''}${x.art}<b>${t(x.name)}</b><em>${t(GOAL[x.type])}</em></button>`).join('');
     screen.querySelectorAll('.tile').forEach(b => { b.onclick = () => { unlockAudio(); queue = []; intro(b.dataset.id); }; });
   };
@@ -55,6 +59,7 @@ function home() {
   screen.querySelectorAll('[data-size]').forEach(b => { b.onclick = () => { store.size = +b.dataset.size; mark(); }; });
   screen.querySelectorAll('[data-lang]').forEach(b => { b.onclick = () => { store.lang = b.dataset.lang; home(); }; });
   $('#shop').onclick = () => { unlockAudio(); openShop(home); };
+  $('#bless').onclick = () => { unlockAudio(); openOnline('', home); };
   $('#combo').onclick = () => { unlockAudio(); queue = COMBO.slice(1); intro(COMBO[0]); };
 }
 
@@ -77,6 +82,7 @@ function intro(id) {
 }
 
 // ==================== 開始一局 ====================
+let court = null; // 3D 球場，玩球類才載入
 async function start(G) {
   const my = ++token; after = null; run = null;
   hush(); screen.hidden = true; stage.hidden = false; clearHud(); resize(); vision.reset();
@@ -85,7 +91,9 @@ async function start(G) {
   try {
     await vision.startCamera().catch(e => { e.camera = true; throw e; });
     if (my !== token) { if (stage.hidden) vision.stopCamera(); return; }
+    if (FIELD.includes(G.type)) court = await import('./court.js');
     await vision.load(G.kind, p => { const i = cover.querySelector('.load i'); if (i) i.style.width = p * 100 + '%'; });
+    if (FIELD.includes(G.type)) court.open(G.id); // 先把場地蓋好，開始時才不會卡一下
   } catch (e) {
     console.error(e);
     if (my === token) fail(e, G);
@@ -120,9 +128,9 @@ const put = (sel, s) => { const el = $(sel); if (el.textContent !== s) el.textCo
 let cheerTimer;
 function makeApi(r) {
   return {
-    lv: store.level, body: vision.seen.body, hands: vision.seen.hands, shade: .12,
+    lv: store.level, dt: 0, court: FIELD.includes(r.G.type) && court, body: vision.seen.body, hands: vision.seen.hands, shade: .12,
     get W() { return vision.view.W; }, get H() { return vision.view.H; },
-    hint: s => put('#hint', t(s)), score: n => put('#score', tr`${n} 分`),
+    hint: s => put('#hint', t(s)), score: (n, u) => put('#score', u ? `${n} ${unit(n, u)}` : tr`${n} 分`),
     time: s => put('#time', s == null ? '' : `⏱ ${Math.max(0, Math.ceil(s))}`),
     progress: (a, b) => put('#prog', `${a} / ${b}`),
     lives: n => put('#lives', '❤️'.repeat(n) + '🤍'.repeat(3 - n)),
@@ -226,9 +234,19 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 
+// 在球場上打球時，鏡頭畫面縮到角落，讓客人看得到自己
+function mirror(W, H, vw, vh, v) {
+  const w = Math.min(210, W * .22), h = w * .75, x = 18, y = innerWidth > 600 ? 100 : 74, k = Math.max(w / vw, h / vh);
+  g.save(); g.beginPath(); g.roundRect(x, y, w, h, 18); g.fillStyle = '#0a4434'; g.fill(); g.clip();
+  if (v.readyState >= 2) { g.translate(x + w, y); g.scale(-1, 1); g.drawImage(v, (w - vw * k) / 2, (h - vh * k) / 2, vw * k, vh * k); }
+  g.restore(); g.lineWidth = 4; g.strokeStyle = '#fff'; g.beginPath(); g.roundRect(x, y, w, h, 18); g.stroke();
+}
 function render(r, dt) {
-  const { W, H, vw, vh } = vision.view, v = vision.video;
-  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = '#0a4434'; g.fillRect(0, 0, W, H);
+  const { W, H, vw, vh } = vision.view, v = vision.video, field = r?.phase === 'play' && r.api.court;
+  $('#cv3').hidden = !field;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (field) { g.clearRect(0, 0, W, H); r.api.dt = dt; if (r.api.body) r.game.draw(g); mirror(W, H, vw, vh, v); return pops(r, dt); }
+  g.fillStyle = '#0a4434'; g.fillRect(0, 0, W, H);
   if (v.readyState >= 2) {
     const k = Math.max(W / vw, H / vh), w = vw * k, h = vh * k;
     g.save(); g.translate(W, 0); g.scale(-1, 1); g.drawImage(v, (W - w) / 2, (H - h) / 2, w, h); g.restore();
@@ -236,6 +254,9 @@ function render(r, dt) {
   if (r?.phase !== 'play') return;
   g.fillStyle = `rgba(9,40,31,${r.api.shade})`; g.fillRect(0, 0, W, H);
   if (r.api.body || r.G.kind === 'hand') r.game.draw(g);
+  pops(r, dt);
+}
+function pops(r, dt) {
   r.pops = r.pops.filter(p => (p.t += dt) < 1);
   for (const p of r.pops) {
     g.globalAlpha = 1 - p.t ** 3; const y = p.y - p.t * 60;
@@ -265,10 +286,11 @@ let wake;
 async function lockScreen() { try { wake = await navigator.wakeLock?.request('screen'); } catch { /* 不支援就算了 */ } }
 function unlockScreen() { wake?.release?.().catch(() => {}); wake = null; }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { hush(); return; }
+  if (document.hidden) { hush(); music(false); return; }
   last = performance.now();
   if (run || after) { lockScreen(); unlockAudio(); const G = run?.G; vision.startCamera().catch(e => { e.camera = true; if (G && run) { run = null; token++; fail(e, G); } }); }
 });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 home();
+loadVoice();

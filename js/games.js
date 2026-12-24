@@ -1,9 +1,9 @@
-// 十二個遊戲（球類在 sports.js）。每個遊戲的 create(api) 回傳 { update(dt), draw(g) }。
+// 十三個遊戲（運動場的在 sports.js）。每個遊戲的 create(api) 回傳 { update(dt), draw(g) }。
 // 難度 lv：0 輕鬆、1 標準、2 挑戰
 import { figure, sfx, say, rnd, pick, pickNot, shuffle } from './kit.js';
 import { t as tl, tr, num } from './i18n.js';
 import { TAU, PINE, RED, BLUE, SUN, dist, text, ring, handDot } from './draw.js';
-import { tennis, pingpong, bowling, golf } from './sports.js';
+import { tennis, pingpong, bowling, golf, swim } from './sports.js';
 
 // 記錄「同一件事持續了多久」
 class Hold {
@@ -379,7 +379,7 @@ function maths(api) {
       else if (api.lv === 1) {
         if (Math.random() < .5) { const x = n(1, 8), y = n(1, 10 - x); a = x + y; q = `${x} + ${y}`; s = tr`${x}加${y}`; }
         else { const x = n(4, 15), y = n(Math.max(1, x - 10), x - 1); a = x - y; q = `${x} − ${y}`; s = tr`${x}減${y}`; }
-      } else { const x = n(2, 9), y = n(2, 9), z = n(1, x + y - 1); a = x + y - z; q = `${x} + ${y} − ${z}`; s = tr`${x}加${y}減${z}`; }
+      } else { const x = n(2, 9), y = n(2, 9), z = n(1, x + y - 1); a = x + y - z; q = `${x} + ${y} − ${z}`; s = tr`${x}加${y}，減${z}`; }
       if (a >= 1 && a <= 10 && a !== prev) return { q, a, s };
     }
   };
@@ -392,7 +392,7 @@ function maths(api) {
           return api.finish({ score: ok, unit: '題', of: rounds, stars: ok >= 8 ? 3 : ok >= 5 ? 2 : 1, detail: avg ? tr`平均 ${num(avg, 1)} 秒答一題` : '手指張開、面向鏡頭會更清楚' });
         }
         cur = make(); prev = cur.a; i++; t = 0; hold.step(null, 0); api.progress(i, rounds);
-        api.panel(`<h2 class="sum">${cur.q} = ？</h2><p>${tl(cur.a > 5 || api.lv ? '用兩隻手的手指比出答案' : '用手指比出答案')}</p>`, 'top'); say(tr`${cur.s}等於多少`); return;
+        api.panel(`<h2 class="sum">${cur.q} = ？</h2><p>${tl(cur.a > 5 || api.lv ? '用兩隻手的手指比出答案' : '用手指比出答案')}</p>`, 'top'); say(tr`${cur.s}，等於多少`); return;
       }
       t += dt; api.bar(1 - t / limit);
       const sum = api.hands.reduce((s, h) => s + h.count, 0), h = hold.step(sum, dt);
@@ -417,13 +417,15 @@ function maths(api) {
 const em = (e, x, y, s = 34) => `<text x="${x}" y="${y}" font-size="${s}" text-anchor="middle">${e}</text>`;
 export const GAMES = [
   { id: 'tennis', name: '網球', type: '球類', kind: 'pose', create: tennis,
-    art: figure({ L: 'side', R: 'up', extra: em('🎾', 38, 46, 34) }), how: ['球會飛到您的左邊或右邊', '圓圈變黃色時，揮手打球', '左手、右手都有球拍'] },
+    art: figure({ L: 'side', R: 'up', extra: em('🎾', 38, 46, 34) }), how: ['球會飛到您的左邊或右邊', '圓圈變黃色時，揮手打球', '球拍拿一隻手就好，左手右手都可以'] },
   { id: 'pingpong', name: '桌球', type: '球類', kind: 'pose', create: pingpong,
     art: figure({ L: 'down', R: 'side', extra: em('🏓', 166, 66, 46) }), how: ['球會飛到您的面前', '把球拍移過去，把球擋回去', '連續越多球，球會越快'] },
   { id: 'bowling', name: '保齡球', type: '球類', kind: 'pose', create: bowling,
     art: figure({ L: 'side', R: 'down', extra: em('🎳', 160, 186, 58) }), how: ['箭頭會左右移動', '對準球瓶時，手從下往上甩', '一共五局，每局兩球'] },
   { id: 'golf', name: '高爾夫', type: '球類', kind: 'pose', create: golf,
     art: figure({ L: 'chest', R: 'chest', extra: em('⛳', 164, 184, 58) }), how: ['雙手往旁邊舉起來', '指針走到旗子時，往另一邊揮', '一共六洞，越準分數越高'] },
+  { id: 'swim', name: '游泳', type: '水上', kind: 'pose', create: swim,
+    art: figure({ L: 'up', R: 'side', extra: em('🏊', 164, 186, 54) }), how: ['左手往上伸，再往下划', '換右手，左右輪流划', '跟旁邊的人比賽，游到終點'] },
   { id: 'exercise', name: '長青體操', type: '筋骨', kind: 'pose', create: exercise, mins: 4,
     art: figure({ L: 'up', R: 'up' }), how: ['看示範小人，跟著慢慢做', '做到了會自動幫您數', '不趕時間，做不到就跳過'] },
   { id: 'fruit', name: '採水果', type: '筋骨', kind: 'pose', create: fruit, mins: 1,
