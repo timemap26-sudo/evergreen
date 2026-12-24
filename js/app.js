@@ -1,61 +1,86 @@
 import { store, unlockAudio, sfx, say, hush, figure, dayKey } from './kit.js';
-import { GAMES, text } from './games.js';
+import { GAMES } from './games.js';
+import { text } from './draw.js';
 import * as vision from './vision.js';
+import { openShop } from './shop.js';
+import { t, tr, unit, locale } from './i18n.js';
 
 const $ = (s) => document.querySelector(s);
 const screen = $('#screen'), stage = $('#stage'), cv = $('#cv'), g = cv.getContext('2d');
 const cover = $('#cover'), panel = $('#panel'), cheer = $('#cheer');
 const LEVELS = ['輕鬆', '標準', '挑戰'];
-const COMBO = ['exercise', 'fruit', 'moves', 'rps'];
+const COMBO = ['exercise', 'tennis', 'moves', 'rps'];
+const TABS = [['球類運動', ['球類']], ['動動身體', ['筋骨', '反應']], ['動動腦', ['記憶', '腦力']]];
+const GOAL = { 球類: '全身運動', 筋骨: '活動筋骨', 反應: '練反應', 記憶: '練記憶', 腦力: '練腦力' };
+let tab = 0;
 let queue = [], run = null, token = 0, after = null;
 
 // ==================== 首頁 ====================
 function home() {
+  $('#exit').textContent = t('✕ 結束');
   token++; run = null; after = null; queue = [];
   vision.stopCamera(); vision.reset(); unlockScreen(); hush();
   stage.hidden = true; screen.hidden = false;
   const today = store.played(new Date());
+  let days = 0;
   const week = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(); d.setDate(d.getDate() - 6 + i);
-    const did = store.played(d).length > 0;
-    return `<span class="${did ? 'did' : ''} ${dayKey(d) === dayKey() ? 'today' : ''}">${dayKey(d) === dayKey() ? '今天' : '日一二三四五六'[d.getDay()]}<i>${did ? '✓' : ''}</i></span>`;
+    const did = store.played(d).length > 0; days += did;
+    return `<span class="${did ? 'did' : ''} ${dayKey(d) === dayKey() ? 'today' : ''}">${dayKey(d) === dayKey() ? t('今天') : d.toLocaleDateString(locale(), { weekday: 'narrow' })}<i>${did ? '✓' : ''}</i></span>`;
   }).join('');
   screen.innerHTML = `<div class="home">
-    <header class="head"><h1>長青動動樂</h1><div class="week" aria-label="最近七天的運動紀錄">${week}</div>
-      <button class="combo" id="combo">今日運動<small>4 個遊戲，約 10 分鐘</small></button></header>
-    <section class="grid">${GAMES.map(x => `<button class="tile t${x.type}" data-id="${x.id}">
-      ${today.includes(x.id) ? '<span class="ok" aria-label="今天玩過">✓</span>' : ''}${x.art}<b>${x.name}</b><em>${x.type === '筋骨' ? '活動筋骨' : '練' + x.type}</em></button>`).join('')}</section>
-    <footer class="foot"><p>建議坐在穩固的椅子上玩。覺得頭暈、胸悶或疼痛，請馬上停下來休息。</p>
-      <button class="pill" id="sound">${store.sound ? '🔊 聲音：開' : '🔇 聲音：關'}</button></footer></div>`;
+    <header class="head"><h1 class="brand">${t('長青好日子')}</h1>
+      <div class="sizes langs" role="group" aria-label="${t('語言')}">${[['zh', '中文', '中文'], ['en', 'EN', 'English'], ['de', 'DE', 'Deutsch']].map(([l, s, n]) => `<button data-lang="${l}" lang="${l}" aria-label="${n}" aria-pressed="${store.lang === l}">${s}</button>`).join('')}</div>
+      <div class="sizes" role="group" aria-label="${t('字體大小')}">${['標準字體', '大字體', '特大字體'].map((n, i) => `<button data-size="${i}" aria-label="${t(n)}">${store.lang === 'zh' ? '字' : 'A'}</button>`).join('')}</div>
+      <button class="pill" id="sound"></button></header>
+    <section class="heroes"><button class="hero" id="combo"><span><b>${t('今日運動')}</b><em>${t('4 個遊戲，約 10 分鐘')}</em><span class="week" role="img" aria-label="${tr`最近七天運動了 ${days} 天`}">${week}</span></span></button>
+      <button class="hero help" id="shop"><span><b>${t('生活幫手')}</b><em>${t('訂便當、問候、接送')}</em></span><img src="art/couple.svg" alt=""></button></section>
+    <nav class="tabs three" aria-label="${t('遊戲')}">${TABS.map(([n], i) => `<button data-tab="${i}">${t(n)}</button>`).join('')}</nav><section class="grid"></section>
+    <footer class="foot"><p>${t('請坐在穩固的椅子上玩。頭暈、胸悶或疼痛，請馬上休息。')}</p></footer></div>`;
   screen.scrollTop = 0; scrollTo(0, 0);
-  $('#sound').onclick = () => { store.sound = !store.sound; unlockAudio(); $('#sound').textContent = store.sound ? '🔊 聲音：開' : '🔇 聲音：關'; sfx.good(); };
+  const showTab = (i) => {
+    tab = i; screen.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.tab === i));
+    $('.grid').innerHTML = GAMES.filter(x => TABS[tab][1].includes(x.type)).map(x => `<button class="tile t${x.type}" data-id="${x.id}">
+      ${today.includes(x.id) ? `<span class="ok" aria-label="${t('今天玩過')}">✓</span>` : ''}${x.art}<b>${t(x.name)}</b><em>${t(GOAL[x.type])}</em></button>`).join('');
+    screen.querySelectorAll('.tile').forEach(b => { b.onclick = () => { unlockAudio(); queue = []; intro(b.dataset.id); }; });
+  };
+  showTab(tab);
+  screen.querySelectorAll('[data-tab]').forEach(b => { b.onclick = () => showTab(+b.dataset.tab); });
+  const mark = () => {
+    $('#sound').textContent = store.sound ? `🔊 ${t('有聲音')}` : `🔇 ${t('靜音')}`;
+    screen.querySelectorAll('[data-size]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.size === store.size));
+  };
+  mark();
+  $('#sound').onclick = () => { store.sound = !store.sound; unlockAudio(); mark(); sfx.good(); };
+  screen.querySelectorAll('[data-size]').forEach(b => { b.onclick = () => { store.size = +b.dataset.size; mark(); }; });
+  screen.querySelectorAll('[data-lang]').forEach(b => { b.onclick = () => { store.lang = b.dataset.lang; home(); }; });
+  $('#shop').onclick = () => { unlockAudio(); openShop(home); };
   $('#combo').onclick = () => { unlockAudio(); queue = COMBO.slice(1); intro(COMBO[0]); };
-  screen.querySelectorAll('.tile').forEach(b => { b.onclick = () => { unlockAudio(); queue = []; intro(b.dataset.id); }; });
 }
 
 // ==================== 遊戲說明 ====================
 function intro(id) {
   const G = GAMES.find(x => x.id === id);
   token++; run = null; after = null; stage.hidden = true; screen.hidden = false;
-  screen.innerHTML = `<div class="page t${G.type}">${G.art}<div><h1>${G.name}</h1>
-    <ol>${G.how.map(h => `<li><span>${h}</span></li>`).join('')}</ol>
-    <div class="levels" role="group" aria-label="難度">${LEVELS.map((l, i) => `<button data-lv="${i}">${l}</button>`).join('')}</div>
-    <div class="row"><button class="big alt" id="back">回首頁</button><button class="big" id="go">開始</button></div>
-    <p class="note">會用到鏡頭看您的動作。影像只在這台 iPad 上處理，不會錄影，也不會傳出去。</p></div></div>`;
+  screen.innerHTML = `<div class="page t${G.type}">${G.art}<div><h1>${t(G.name)}</h1>
+    <ol>${G.how.map(h => `<li><span>${t(h)}</span></li>`).join('')}</ol>
+    <div class="levels" role="group" aria-label="${t('難度')}">${LEVELS.map((l, i) => `<button data-lv="${i}">${t(l)}</button>`).join('')}</div>
+    <div class="row"><button class="big alt" id="back">${t('回首頁')}</button><button class="big" id="go">${t('開始')}</button></div>
+    <p class="note">${t('會用到鏡頭看您的動作。影像只在這台 iPad 上處理，不會錄影，也不會傳出去。')}</p></div></div>`;
   scrollTo(0, 0);
   const mark = () => screen.querySelectorAll('[data-lv]').forEach(b => { const on = +b.dataset.lv === store.level; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   mark();
   screen.querySelectorAll('[data-lv]').forEach(b => { b.onclick = () => { store.level = +b.dataset.lv; mark(); }; });
   $('#back').onclick = home;
   $('#go').onclick = () => { unlockAudio(); start(G); };
-  say(`${G.name}。${G.how.join('。')}`);
+  say([G.name, ...G.how].map(t).join(t('。')));
 }
 
 // ==================== 開始一局 ====================
 async function start(G) {
   const my = ++token; after = null; run = null;
   hush(); screen.hidden = true; stage.hidden = false; clearHud(); resize(); vision.reset();
-  cover.innerHTML = '<h2>準備中</h2><div class="load"><i></i></div><p>第一次會久一點，請稍等</p>';
+  cover.innerHTML = `<h2>${t('準備中')}</h2><div class="load"><i></i></div><p>${t('第一次會久一點，請稍等')}</p>`;
   lockScreen();
   try {
     await vision.startCamera().catch(e => { e.camera = true; throw e; });
@@ -79,8 +104,8 @@ function fail(e, G) {
     : e.name === 'NoCameraApi' ? ['這個瀏覽器不能用鏡頭', ['請用 Safari 打開這個網頁', '如果是從 LINE 點進來，請選「用 Safari 開啟」']]
     : cam ? ['鏡頭現在不能用', ['請關掉其他正在用鏡頭的 App', '再按「再試一次」']]
     : ['遊戲沒有準備好', ['請確認 iPad 有連上網路', '請把 iPadOS 更新到 16.4 以上', '再按「再試一次」']];
-  screen.innerHTML = `<div class="page err"><div><h1>${title}</h1><ol>${steps.map(s => `<li><span>${s}</span></li>`).join('')}</ol>
-    <div class="row"><button class="big alt" id="back">回首頁</button><button class="big" id="go">再試一次</button></div></div></div>`;
+  screen.innerHTML = `<div class="page err"><div><h1>${t(title)}</h1><ol>${steps.map(s => `<li><span>${t(s)}</span></li>`).join('')}</ol>
+    <div class="row"><button class="big alt" id="back">${t('回首頁')}</button><button class="big" id="go">${t('再試一次')}</button></div></div></div>`;
   $('#back').onclick = home; $('#go').onclick = () => start(G);
   say(title);
 }
@@ -97,13 +122,13 @@ function makeApi(r) {
   return {
     lv: store.level, body: vision.seen.body, hands: vision.seen.hands, shade: .12,
     get W() { return vision.view.W; }, get H() { return vision.view.H; },
-    hint: s => put('#hint', s), score: n => put('#score', `${n} 分`),
+    hint: s => put('#hint', t(s)), score: n => put('#score', tr`${n} 分`),
     time: s => put('#time', s == null ? '' : `⏱ ${Math.max(0, Math.ceil(s))}`),
     progress: (a, b) => put('#prog', `${a} / ${b}`),
     lives: n => put('#lives', '❤️'.repeat(n) + '🤍'.repeat(3 - n)),
     bar, dim(k) { this.shade = k; },
     panel(html, where = 'top') { panel.className = where; panel.innerHTML = html; },
-    cheer(msg, no) { cheer.textContent = msg; cheer.className = 'on' + (no ? ' no' : ''); clearTimeout(cheerTimer); cheerTimer = setTimeout(() => { cheer.className = ''; }, no ? 1900 : 1200); },
+    cheer(msg, no) { cheer.textContent = t(msg); cheer.className = 'on' + (no ? ' no' : ''); clearTimeout(cheerTimer); cheerTimer = setTimeout(() => { cheer.className = ''; }, no ? 1900 : 1200); },
     pop: (x, y, s) => r.pops.push({ x, y, s, t: 0 }),
     finish: res => { r.result ||= res; },
   };
@@ -113,7 +138,7 @@ $('#exit').onclick = home;
 
 function setTip(r, s, spoken = s) {
   if (r.tip === s) return;
-  r.tip = s; cover.innerHTML = s ? `<h2>${s}</h2>` : ''; if (s) say(spoken);
+  r.tip = s; cover.innerHTML = s ? `<h2>${t(s)}</h2>` : ''; if (s) say(spoken);
 }
 
 // 檢查位置是否適合開始
@@ -143,7 +168,7 @@ function step(r, dt) {
     r.t += dt; const n = 3 - Math.floor(r.t);
     if (n !== r.count) {
       r.count = n;
-      if (n > 0) { cover.innerHTML = `<p>位置很好，準備開始</p><div class="num">${n}</div>`; sfx.tick(); if (n === 3) say('位置很好，準備開始'); }
+      if (n > 0) { cover.innerHTML = `<p>${t('位置很好，準備開始')}</p><div class="num">${n}</div>`; sfx.tick(); if (n === 3) say('位置很好，準備開始'); }
       else if (r.G.kind === 'pose' && !seen.body) { r.phase = 'ready'; r.okT = 0; r.tip = ''; }
       else { cover.innerHTML = ''; sfx.go(); r.phase = 'play'; r.api = makeApi(r); r.game = r.G.create(r.api); }
     }
@@ -166,18 +191,18 @@ function showResult(r) {
   const nextId = queue[0], next = GAMES.find(q => q.id === nextId);
   const praise = x.stars === 3 ? '太厲害了！' : x.stars === 2 ? '表現很好！' : '有動就有進步！';
   const pose = G.kind === 'pose';
-  const line = `${x.prefix || '得到'} ${x.score} ${x.unit}`;
+  const line = `${t(x.prefix || '得到')} ${x.score} ${unit(x.score, x.unit)}`;
   screen.innerHTML = `<div class="page t${G.type}">${figure({ L: 'up', R: 'up' })}<div>
-    <p style="font-size:52px;line-height:1.2" aria-label="${x.stars} 顆星">${'⭐'.repeat(x.stars)}</p><h1>${praise}</h1>
-    <ol style="display:block"><p style="font-size:44px;font-weight:800">${line}${x.of ? `（共 ${x.of} 題）` : ''}</p><p>${x.detail}</p>
-    <p>${record ? '🎉 打破自己的紀錄！' : `${LEVELS[lv]}最佳紀錄：${store.best(G.id, lv)} ${x.unit}`}</p></ol>
-    <div class="row"><button class="big alt" id="back">回首頁${pose ? '<small>或舉左手 2 秒</small>' : ''}<i></i></button>
-    <button class="big" id="go">${next ? `下一個：${next.name}` : '再玩一次'}${pose ? '<small>或舉右手 2 秒</small>' : ''}<i></i></button></div>
-    <p class="note">喝口水，休息一下再繼續。</p></div></div>`;
+    <p class="stars" role="img" aria-label="${tr`${x.stars} 顆星`}">${'⭐'.repeat(x.stars)}</p><h1>${t(praise)}</h1>
+    <ol style="display:block"><p class="result">${line}${x.of ? tr`（共 ${x.of} 題）` : ''}</p><p>${t(x.detail)}</p>
+    <p>${record ? t('🎉 打破自己的紀錄！') : tr`${LEVELS[lv]}最佳紀錄：${store.best(G.id, lv)} ${unit(store.best(G.id, lv), x.unit)}`}</p></ol>
+    <div class="row"><button class="big alt" id="back">${t('回首頁')}${pose ? `<small>${t('或舉左手 2 秒')}</small>` : ''}<i></i></button>
+    <button class="big" id="go">${next ? tr`下一個：${next.name}` : t('再玩一次')}${pose ? `<small>${t('或舉右手 2 秒')}</small>` : ''}<i></i></button></div>
+    <p class="note">${t('喝口水，休息一下再繼續。')}</p></div></div>`;
   scrollTo(0, 0);
   const go = () => { unlockAudio(); if (next) { queue.shift(); start(next); } else start(G); };
   $('#back').onclick = home; $('#go').onclick = go;
-  say(`${praise}${line}`);
+  say(`${t(praise)} ${line}`);
   after = pose ? { L: 0, R: 0, armed: false, go } : null;
   if (!pose) vision.stopCamera();
 }
