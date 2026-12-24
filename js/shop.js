@@ -1,7 +1,8 @@
 // 生活幫手：挑選 → 清單和聯絡資料 → 用 LINE 或電話送出。
 // 沒有伺服器，訂單是一段文字，由客人自己按下傳送；資料只存在這台裝置。
 import { SHOP, GROUPS } from './goods.js';
-import { say, sfx, unlockAudio, dayKey } from './kit.js';
+import { say, sfx, unlockAudio, dayKey, share } from './kit.js';
+import { openOnline } from './online.js';
 import { t, tr, unit, num, locale, inChinese } from './i18n.js';
 
 const screen = document.querySelector('#screen');
@@ -54,13 +55,6 @@ function orderText(no) {
   return [no ? `【長青好日子 生活幫手】單號 ${no}` : t('我想訂這些，幫我看看好不好：'), ...lines, `${row('合計', total())}${open ? '' : t('（示範價格）')}`,
     ...(no ? [`姓名：${who.name}`, `電話：${who.phone}`, `地址：${who.address}`, ...(who.note ? [`備註：${who.note}`] : [])] : [])].join('\n');
 }
-async function share(text, btn) {
-  try {
-    if (navigator.share) await navigator.share({ text });
-    else { await navigator.clipboard.writeText(text); btn.textContent = t('已經複製，請貼給家人'); }
-  } catch (e) { if (e.name !== 'AbortError') btn.textContent = t('這台裝置不能傳送'); }
-}
-
 // ---------- 畫面 ----------
 let goHome = () => {};
 function show(html, spoken) {
@@ -69,6 +63,8 @@ function show(html, spoken) {
 const notice = () => open ? '' : `<p class="soon"><b>${t('即將開放')}</b>${t('現在還不能訂，畫面上是示範價格。')}</p>`;
 
 export function openShop(home) { goHome = home; tab = 0; list(); }
+// 線上祈福結束後，回到原本的商品
+const goOnline = (x) => openOnline(x.online, () => detail(x));
 
 let tab = 0;
 function list() {
@@ -87,6 +83,7 @@ function list() {
   $('#home').onclick = goHome; $('#cart').onclick = basket;
 }
 function from(x) {
+  if (x.online) return t('線上做，免費');
   if (x.plans.length === 1) return x.plans[0][1] ? price(x.plans[0]) : t(x.plans[0][0]);
   const min = x.plans.filter(p => p[1]).sort((a, b) => a[1] - b[1])[0];
   return min ? tr`${price(min)}起` : price(x.plans[0]);
@@ -118,10 +115,11 @@ function detail(x) {
   let qty = 1;
   const one = x.plans.length === 1 && x.plans[0]; // 只有一種方案就不用選
   show(`<form class="shop item" style="--c:${x.color}" novalidate><div class="face"><span class="art" aria-hidden="true">${x.art}</span><h1>${t(x.name)}</h1><p>${t(x.desc)}</p>${one ? `<p class="only">${t(one[0])}${one[1] ? `<br>${price(one)}` : ''}</p>` : ''}</div>
-    <div class="ask">${one ? '' : radios('方案', x.plans, true)}${x.fields.map(f => field(f, f.type === 'date' ? `min="${tomorrow()}"` : '')).join('')}${x.asks.map(a => radios(a[0], a[1].map(o => [o]))).join('')}
+    <div class="ask">${x.online ? `<section class="now"><div><b>${t('現在就能在線上做')}</b><p>${t('不用錢，也不用填資料。')}</p></div><button type="button" class="big" id="online">${t(x.onlineName)}</button></section><h2 class="or">${t('想請人陪您，再選這裡')}</h2>` : ''}${one ? '' : radios('方案', x.plans, true)}${x.fields.map(f => field(f, f.type === 'date' ? `min="${tomorrow()}"` : '')).join('')}${x.asks.map(a => radios(a[0], a[1].map(o => [o]))).join('')}
     ${x.unit ? `<fieldset><legend>${t('數量')}</legend>${stepper(1, x.unit, x.name)}</fieldset>` : ''}
     <div class="row"><button type="button" class="big alt" id="back">${t('回去')}</button><button class="big">${t('放進清單')}</button></div></div></form>`, t(x.name) + t('。') + t(x.desc));
   $('#back').onclick = list;
+  if (x.online) $('#online').onclick = () => { unlockAudio(); goOnline(x); };
   screen.querySelectorAll('[data-d]').forEach(b => { b.onclick = () => { qty = Math.max(1, Math.min(MAX, qty + +b.dataset.d)); $('output').textContent = `${qty} ${unit(qty, x.unit)}`; }; });
   const form = $('form');
   form.onsubmit = e => {

@@ -2,7 +2,7 @@
 const APP = 'evergreen-app', VENDOR = 'evergreen-vendor-1.5.0';
 self.addEventListener('install', e => {
   self.skipWaiting();
-  e.waitUntil(caches.open(APP).then(c => c.addAll(['./', 'style.css', 'js/app.js', 'js/games.js', 'js/sports.js', 'js/draw.js', 'js/kit.js', 'js/i18n.js', 'js/vision.js', 'js/shop.js', 'js/goods.js', 'art/couple.svg', 'art/title.woff2', 'manifest.webmanifest'])));
+  e.waitUntil(caches.open(APP).then(c => c.addAll(['./', 'style.css', 'js/app.js', 'js/games.js', 'js/sports.js', 'js/draw.js', 'js/kit.js', 'js/i18n.js', 'js/vision.js', 'js/shop.js', 'js/goods.js', 'js/online.js', 'js/court.js', 'voice/zh.bin', 'art/couple.svg', 'art/title.woff2', 'manifest.webmanifest'])));
 });
 self.addEventListener('activate', e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith('evergreen-') && k !== APP && k !== VENDOR) await caches.delete(k);
