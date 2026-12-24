@@ -5,8 +5,8 @@
   下載並解開 https://github.com/k2-fsa/sherpa-onnx/releases/download/ 裡的
     tts-models/kokoro-multi-lang-v1_1.tar.bz2（念）
     asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.tar.bz2（聽，用來檢查有沒有念對）
-  python3 tools/make-voice.py <念的資料夾> <聽的資料夾> [聲音編號]
-不給資料夾就只列出要錄的句子。
+  python3 tools/make-voice.py <念的資料夾> <聽的資料夾> [要重錄的句子…]
+錄過的句子會沿用，只錄新的。不給資料夾就只列出要錄的句子。
 
 語音模型是 Kokoro v1.1-zh（Apache-2.0）。沒錄到的句子，App 會自動改用裝置內建語音。
 """
@@ -14,10 +14,11 @@ import itertools, json, multiprocessing as mp, pathlib, re, struct, subprocess, 
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MODEL, HEAR = (sys.argv + ['', ''])[1:3]
-VOICE = int(sys.argv[3]) if len(sys.argv) > 3 else 3
-SLOW = {'南無阿彌陀佛': .72, '南無觀世音菩薩': .72}  # 念經慢一點，才跟得上
+REDO = set(sys.argv[3:])
+VOICE = 3  # 換聲音就改這裡，並先刪掉 voice/zh.bin
+SLOW = {'南無阿彌陀佛': .72, '南無觀世音菩薩': .72, '5加7': .8}  # 念經慢一點才跟得上；5加7 太快會少念「五」
 # 念法和字面不同的地方（只影響發音，不影響畫面）
-SAY = {'南無': '拿摩', '阿彌陀': '婀彌陀', '119': '一一九', '165': '一六五', '1966': '一九六六', 'iPad': '平板', 'iPadOS': '平板系統', '炷': '柱'}
+SAY = {'南無': '拿摩', '阿彌陀': '婀彌陀', '119': '一一九', '165': '一六五', '1966': '一九六六', 'iPad': '平板', 'iPadOS': '平板系統', '炷': '柱', '幫您數': '幫您鼠', '阿們': '啊門'}
 
 def bare(s):  # 要和 kit.js 的 bare() 一致
     s = re.sub(r'[「」『』\s]', '', s)
@@ -71,6 +72,10 @@ def job(keys):
     def sound(t):  # 不分捲舌和前後鼻音的拼音，只看有沒有念對字
         return [re.sub('^(zh|ch|sh)', lambda m: m[0][0], q).replace('ng', 'n') for q in lazy_pinyin(re.sub(r'[^\u4e00-\u9fff]', '', t))]
 
+    def listen(x, sr, twice=2):
+        s = asr.create_stream(); s.accept_waveform(sr, np.concatenate([np.zeros(sr // 4, 'float32')] + [x, np.zeros(sr // 3, 'float32')] * twice)); asr.decode_stream(s)
+        return s.result.text
+
     def say(text, speed, lead):
         a = tts.generate(lead + text + '。', sid=VOICE, speed=speed)
         x, sr = np.array(a.samples, dtype='float32'), a.sample_rate
@@ -85,14 +90,41 @@ def job(keys):
         loud = np.flatnonzero(np.abs(x) > .008)
         return x[max(0, loud[0] - 500):loud[-1] + 2400], sr  # 去掉頭尾的空白
 
+    def between(text, speed, lead, tail):  # 夾在前後兩個字中間念，再從兩邊的停頓切開
+        a = tts.generate(f'{lead}，{text}，{tail}。', sid=VOICE, speed=speed); x, sr = np.array(a.samples, dtype='float32'), a.sample_rate; f = sr // 100
+        quiet = np.array([np.sqrt(np.mean(x[i:i + f] ** 2)) for i in range(0, len(x) - f, f)]) < .008; parts, i = [], 0
+        while i < len(quiet):
+            j = i
+            while j < len(quiet) and quiet[j] == quiet[i]: j += 1
+            if not quiet[i]: parts.append([i, j])
+            i = j
+        for n in range(len(parts) - 1, 0, -1):  # 很短的空隙是同一個字裡的，不要切
+            if parts[n][0] - parts[n - 1][1] < 3: parts[n - 1][1] = parts.pop(n)[1]
+        parts = [q for q in parts if q[1] - q[0] >= 6]
+        at = lead.count('，') + 1
+        if len(parts) != at + 2 + tail.count('，'): return None, sr
+        x = x[max(0, parts[at][0] * f - 400):parts[at][1] * f + 1200]
+        return (x if len(x) > .17 * sr else None), sr
+
     for k in keys:
         text = cc.convert(spoken(k)); want, best = sound(re.sub(r'\d+', number, text)), None
-        for lead, extra in [('我说，', 1), ('你看，', 1), ('来，', .95), ('好，', 1), ('', 1)]:
+        tries = []
+        if re.fullmatch(r'\d+', k):  # 數字像數數一樣，夾在前後的數字中間念
+            n = int(k); near = [number([str(i)]) if 0 < i < 11 else '来' if i < 1 else '好' for i in (n - 2, n - 1, n + 1, n + 2)]
+            tries = [(speed, *q) for speed in (.8, .72, .88) for q in [(near[1], near[2]), (f'{near[0]}，{near[1]}', near[2]), (near[1], f'{near[2]}，{near[3]}'), ('来', near[2]), ('一', '八'), ('八', '三')]]
+        elif re.fullmatch(r'\d+[加減]\d+', k): tries = [(speed, lead, '等于多少') for lead in ('算算看', '题目', '那么', '第一题') for speed in (.9, .82, .74)]
+        for speed, lead, tail in tries:
+            x, sr = between(text, speed, lead, tail)
+            if x is None: continue
+            got = listen(x, sr); miss = sum(a != b for a, b in itertools.zip_longest(want * 2, sound(got)))
+            if best is None or miss < best[0]: best = (miss, x, got)
+            if not miss: break
+        for lead, extra in [] if best and not best[0] else [('我说，', 1), ('你看，', 1), ('来，', .95), ('好，', 1), ('一共，', 1), ('现在，', 1), ('你看，', .85), ('', 1)]:
             x, sr = say(text, SLOW.get(k, .93) * extra, lead)
             if x is None: continue
-            s = asr.create_stream(); s.accept_waveform(sr, np.concatenate([np.zeros(sr // 4, 'float32'), x, np.zeros(sr // 3, 'float32')])); asr.decode_stream(s)
-            got = sound(s.result.text); miss = sum(a != b for a, b in itertools.zip_longest(want, got)) + 2 * (len(got) > len(want))  # 多出字最不好
-            if best is None or miss < best[0]: best = (miss, x, s.result.text)
+            twice = 1 + (len(want) <= 2)  # 太短的聽不準，就連聽兩次
+            got = listen(x, sr, twice); heard = sound(got); miss = sum(a != b for a, b in itertools.zip_longest(want * twice, heard)) + 2 * (len(heard) > len(want) * twice)  # 多出字最不好
+            if best is None or miss < best[0]: best = (miss, x, got)
             if not miss: break
         miss, x, heard = best
         voiced = x[np.abs(x) > .02]; x = x * min(.13 / np.sqrt(np.mean(voiced ** 2)), .95 / np.abs(x).max())  # 每句一樣大聲
@@ -104,13 +136,18 @@ def job(keys):
 if __name__ == '__main__':
     keys = lines()
     if not MODEL: print('\n'.join(keys)); sys.exit(f'共 {len(keys)} 句')
-    with mp.Pool(4) as p: made = list(itertools.chain(*p.imap_unordered(job, [keys[i::16] for i in range(16)])))
-    clips = {k: m for k, m, _ in made}
+    path, clips = ROOT / 'voice/zh.bin', {}
+    if path.exists():
+        raw = path.read_bytes(); at = 4 + struct.unpack('<I', raw[:4])[0]
+        clips = {k: raw[at + i:at + i + n] for k, (i, n) in json.loads(raw[4:at]).items() if k not in REDO}
+    todo = [k for k in keys if k not in clips]
+    with mp.Pool(4) as p: made = list(itertools.chain(*p.imap_unordered(job, [todo[i::16] for i in range(16)])))
+    clips |= {k: m for k, m, _ in made}
     index, at = {}, 0
     for k in keys: index[k] = [at, len(clips[k])]; at += len(clips[k])
     head = json.dumps(index, ensure_ascii=False, separators=(',', ':')).encode()
-    (ROOT / 'voice').mkdir(exist_ok=True)
-    (ROOT / 'voice/zh.bin').write_bytes(struct.pack('<I', len(head)) + head + b''.join(clips[k] for k in keys))
-    print(f'{len(keys)} 句，{(at + len(head)) / 1e6:.1f} MB')
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(struct.pack('<I', len(head)) + head + b''.join(clips[k] for k in keys))
+    print(f'共 {len(keys)} 句，這次錄了 {len(made)} 句，{(at + len(head)) / 1e6:.1f} MB')
     for k, _, heard in sorted(made):
         if heard: print('請自己聽一下：', k, '→', heard)
