@@ -15,6 +15,9 @@ export const store = {
   get lang() { return data.lang; }, set lang(v) { data.lang = v; save(); setLang(v); },
   played: (d) => Object.keys(data.days[dayKey(d)] || {}),
   best: (id, lv) => data.best[id + lv] || 0,
+  // 六字真言念了幾次：全部、今天
+  get chant() { const c = data.chant || {}; return { total: c.total || 0, today: c.day === dayKey() ? c.today : 0 }; },
+  chanted() { const { total, today } = store.chant; data.chant = { total: total + 1, day: dayKey(), today: today + 1 }; save(); },
   // 記下一局，回傳是否破紀錄
   record(id, lv, score) {
     const day = (data.days[dayKey()] ||= {});
@@ -171,7 +174,7 @@ async function playClips(list, my) {
 function speakSynth(text, my) {
   const v = voice();
   keepRef = (text.match(/[^。！？!?]+[。！？!?]*|[^.]+\.?/g) || [text]).filter(s => s.trim()).map(s => {
-    const u = new SpeechSynthesisUtterance(s.replaceAll('南無', '拿摩')); u.lang = v?.lang || locale(); u.rate = .94; if (v) u.voice = v; return u;
+    const u = new SpeechSynthesisUtterance(s.replaceAll('南無', '拿摩').replaceAll('唵嘛呢叭咪吽', '翁嘛尼杯咪轟')); u.lang = v?.lang || locale(); u.rate = .94; if (v) u.voice = v; return u;
   });
   return new Promise(done => {
     const last = keepRef.at(-1); last.onend = last.onerror = done;

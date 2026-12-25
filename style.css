@@ -118,6 +118,11 @@ fieldset{border:0;padding:0;min-width:0}legend,.field span{font-size:1.5rem;font
 .ember{fill:#ff6a2a}.lit .ember{opacity:1}
 .smoke{fill:none;stroke:#fff;stroke-width:7;stroke-linecap:round;stroke-dasharray:60 260;stroke-dashoffset:60}
 .lit .smoke{opacity:.28;animation:smoke 5s linear infinite}.lit .s1{animation-delay:-1.7s}.lit .s2{animation-delay:-3.3s}
+.art .mini{display:block;width:1.5em;height:1.5em}
+.mantra{gap:32px}.mantra .line{min-height:0;letter-spacing:.06em}.sound{font-size:1.5rem;opacity:.85}
+.sum{font-size:1.75rem;font-weight:700;margin-top:14px}.sum b{display:inline-block;font-size:4.75rem;line-height:1.15;color:#ffd98a;font-variant-numeric:tabular-nums}.sum .hit{animation:hit .5s ease-out}
+.mantra #wish{color:var(--ink);margin-top:18px}.mantra .bead{stroke-width:1.5}
+@keyframes hit{40%{transform:scale(1.14)}}
 .bead{fill:#7a4a2a;stroke:#c98b4a;stroke-width:3;transition:fill .5s}.bead.on{fill:#f3b63f;stroke:#ffe39a}
 .shaking .tube{animation:shake .17s linear infinite alternate;transform-origin:200px 360px}
 .paper{background:#fff6e0;color:#8f1f1a;border:6px double #c9472f;border-radius:16px;padding:22px 26px;text-align:center}.paper small{font-size:1.375rem;font-weight:700}.paper p{font-size:2.375rem;font-weight:800;line-height:1.4;text-wrap:balance}
@@ -201,5 +206,6 @@ fieldset{border:0;padding:0;min-width:0}legend,.field span{font-size:1.5rem;font
   #panel.side .demo{grid-row:1/5}#panel.side .demo .fig{height:180px}#panel.side .dots{justify-content:flex-start;margin:6px 0}#panel.side .skip{width:auto;justify-self:start}}
 @media (max-width:600px){#hud button,#hint,#stats span{font-size:20px;padding:8px 12px;min-height:44px}#panel h2{font-size:34px}#panel .order h2{font-size:46px}#cheer{font-size:32px}#cover h2{font-size:36px}#cover p{font-size:24px}}
 @media (orientation:portrait){.bless{grid-template-columns:minmax(0,1fr);align-content:center;gap:18px;text-align:center}.scene{max-height:46dvh}}
-@media (max-width:600px){.bless{padding-left:20px;padding-right:20px}.bless .line{font-size:2.25rem}}
+@media (orientation:portrait){.mantra .scene{max-height:40dvh}}
+@media (max-width:600px){.mantra{padding-top:calc(96px + var(--safe-t))}.mantra .scene{max-height:34dvh}.mantra .big{min-height:68px}.bless{padding-left:20px;padding-right:20px}.bless .line{font-size:2.25rem}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
