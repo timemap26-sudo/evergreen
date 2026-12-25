@@ -1,8 +1,7 @@
 // 線上就能做的服務，全部免費：拜拜、念經、禱告、求籤、每日問候。
 // 內容都在這台裝置上播放，不會傳出客人選了什麼；只有六字真言念了幾次會存在這台裝置上，才能一直累積。
 import { read, say, hush, sfx, music, unlockAudio, share, pickNot, store } from './kit.js';
-import { t, tr, num, locale } from './i18n.js';
-import { GUANYIN } from './guanyin.js';
+import { t, tr, num } from './i18n.js';
 
 const screen = document.querySelector('#screen');
 const $ = (s) => screen.querySelector(s);
@@ -86,11 +85,13 @@ const chapel = () => svg(`<rect width="400" height="420" rx="30" fill="#2b2f4a"/
   <path d="M200 62V294M122 150H278M122 222H278M160 88V294M240 88V294" stroke="#171a2e" stroke-width="4"/>${glow(200, 160, 130)}<path d="M200 100V230M160 142H240" stroke="#fffaf0" stroke-width="15" stroke-linecap="round"/>
   <rect x="24" y="352" width="352" height="22" rx="6" fill="#b98452"/><rect x="40" y="374" width="320" height="46" fill="#7d5230"/>
   ${candle(84, 352, 92)}${candle(140, 352, 60)}${candle(260, 352, 60)}${candle(316, 352, 92)}<path d="M152 346q48-20 48 0q0-20 48 0v-18q-48-18-48 0q0-18-48 0z" fill="#fffaf0" stroke="#b98452" stroke-width="3"/>`);
-const smallGuanyin = `<svg class="mini" viewBox="10 20 380 380" aria-hidden="true">${GUANYIN}</svg>`;
-// 觀音像，外面一圈 108 顆念珠
+// 觀音像（art/guanyin.webp），位置照 400×420 的畫面擺
+const GUANYIN = '<image href="art/guanyin.webp" x="110" y="26" width="180" height="368"/>';
+const smallGuanyin = `<svg class="mini" viewBox="106 20 190 190" aria-hidden="true">${GUANYIN}</svg>`;
+// 念真言時外面有一圈 108 顆念珠；上香時前面是蠟燭和寫著真言的牌子
 const shrine = (ring = true) => `<svg class="scene" viewBox="-22 -12 444 444" aria-hidden="true">${DEFS}${glow(200, 205, 212)}
-  ${ring ? Array.from({ length: RING }, (_, i) => { const a = (i / RING - .25) * Math.PI * 2; return `<circle class="bead" cx="${(200 + Math.cos(a) * 212).toFixed(1)}" cy="${(210 + Math.sin(a) * 212).toFixed(1)}" r="5"/>`; }).join('') : ''}
-  <g transform="translate(24 28) scale(.88)">${GUANYIN}</g>${ring ? '' : `${candle(22, 420, 70)}${candle(378, 420, 70)}`}</svg>`;
+  ${ring ? Array.from({ length: RING }, (_, i) => { const a = (i / RING - .25) * Math.PI * 2; return `<circle class="bead" cx="${(200 + Math.cos(a) * 212).toFixed(1)}" cy="${(210 + Math.sin(a) * 212).toFixed(1)}" r="5"/>`; }).join('') + GUANYIN
+    : `<g transform="translate(0 -26)">${GUANYIN}</g><rect x="70" y="376" width="260" height="50" rx="12" fill="#8f1f1a" stroke="url(#gold)" stroke-width="4"/><text x="200" y="402" font-size="32" font-weight="800" letter-spacing="4" fill="#ffe39a" text-anchor="middle" dominant-baseline="central">${MANTRA}</text>${candle(26, 426, 76)}${candle(374, 426, 76)}`}</svg>`;
 const beads = (inner = '') => svg(`${glow(200, 200, 190)}${inner || lotus(200, 248, 1.7)}${Array.from({ length: ROUNDS }, (_, i) => { const a = (i / ROUNDS - .25) * Math.PI * 2; return `<circle class="bead" cx="${(200 + Math.cos(a) * 150).toFixed(1)}" cy="${(200 + Math.sin(a) * 150).toFixed(1)}" r="27"/>`; }).join('')}
   <path d="M200 377v18" stroke="#c9573f" stroke-width="5"/><path d="M190 395h20l5 24h-30z" fill="#c9573f"/>`);
 const tube = () => svg(`${glow(200, 190, 180)}<g class="tube">${[-52, -34, -17, 0, 17, 34, 52].map((d, i) => `<rect x="${193 + d}" y="${60 + (i * 37 % 34)}" width="14" height="200" rx="5" fill="#e8c88f" stroke="#a97b3c" stroke-width="2" transform="rotate(${d * .16} 200 300)"/><rect x="${193 + d}" y="${60 + (i * 37 % 34)}" width="14" height="24" rx="5" fill="#c9472f" transform="rotate(${d * .16} 200 300)"/>`).join('')}
@@ -140,8 +141,7 @@ const whoMenu = (title, back, then) => choose({ title, ask: '想為誰祈福？'
 // ---------- 觀音：念六字真言，念一次記一次，一直累積 ----------
 function guanyin(back, bless) {
   show(`<div class="bless mantra"><button class="pill" id="back">${t('結束')}</button><button class="altar" id="tap" aria-label="${t('我念了一次')}">${shrine()}</button>
-    <section><p class="step">${t('觀音菩薩')}</p><h1 class="line">${t(MANTRA)}</h1>${locale() === 'zh-TW' ? '<p class="sound">念作「翁嘛尼杯咪轟」</p>' : ''}
-      <p class="sum"><span>${t('累積')}</span> <b id="all"></b> <span>${t('次')}</span></p><p class="count" id="day"></p>
+    <section><p class="step">${t('觀音菩薩')}</p><h1 class="line">${t(MANTRA)}</h1><p class="sum"><span>${t('累積')}</span> <b id="all"></b> <span>${t('次')}</span></p><p class="count" id="day"></p>
       <div class="row"><button class="big" id="lead">${t('跟著一起念')}</button><button class="big alt" id="one">${t('我念了一次')}</button></div>
       <button class="pill" id="wish">${t('上香祈福')}</button></section></div>`);
   const token = my, on = () => token === my, box = $('.bless'), dots = screen.querySelectorAll('.bead');
@@ -203,7 +203,7 @@ const RUN = {
   chant(back, first) {
     const pickOne = () => choose({ title: '線上念經', ask: '今天想念哪一句？', first, back, options: [[MANTRA, smallGuanyin, '幫您數，一直累積'], [CHANTS[0], '🪷', '一共十二遍'], [CHANTS[1], '📿', '一共十二遍']], then: c => (c === MANTRA ? kwan() : go(c)) });
     const kwan = () => guanyin(back, () => whoMenu('線上拜拜', kwan, w => incense('觀音', w, back)));
-    const go = (c) => ritual({ title: '線上念經', scene: beads(c === CHANTS[1] ? `<g transform="translate(82 84) scale(.59)">${GUANYIN}</g>` : ''), light: '跟著聲音，一起慢慢念', bell: sfx.bell, chant: c, lines: DEDICATE, done: '念好了', note: '辛苦了，喝口水，心裡靜一靜。', again: () => go(c), back });
+    const go = (c) => ritual({ title: '線上念經', scene: beads(c === CHANTS[1] ? `<g transform="translate(86 80) scale(.57)">${GUANYIN}</g>` : ''), light: '跟著聲音，一起慢慢念', bell: sfx.bell, chant: c, lines: DEDICATE, done: '念好了', note: '辛苦了，喝口水，心裡靜一靜。', again: () => go(c), back });
     pickOne();
   },
   pray(back, first) {

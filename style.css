@@ -118,8 +118,8 @@ fieldset{border:0;padding:0;min-width:0}legend,.field span{font-size:1.5rem;font
 .ember{fill:#ff6a2a}.lit .ember{opacity:1}
 .smoke{fill:none;stroke:#fff;stroke-width:7;stroke-linecap:round;stroke-dasharray:60 260;stroke-dashoffset:60}
 .lit .smoke{opacity:.28;animation:smoke 5s linear infinite}.lit .s1{animation-delay:-1.7s}.lit .s2{animation-delay:-3.3s}
-.art .mini{display:block;width:1.5em;height:1.5em}
-.mantra{gap:32px}.mantra .line{min-height:0;letter-spacing:.06em}.sound{font-size:1.5rem;opacity:.85}
+.art .mini{display:block;width:100%;height:100%;border-radius:50%;background:#6b2f35}
+.mantra{gap:32px}.mantra .line{min-height:0;letter-spacing:.04em;font-size:3.5rem;color:#ffe39a}
 .sum{font-size:1.75rem;font-weight:700;margin-top:14px}.sum b{display:inline-block;font-size:4.75rem;line-height:1.15;color:#ffd98a;font-variant-numeric:tabular-nums}.sum .hit{animation:hit .5s ease-out}
 .mantra #wish{color:var(--ink);margin-top:18px}.mantra .bead{stroke-width:1.5}
 @keyframes hit{40%{transform:scale(1.14)}}
