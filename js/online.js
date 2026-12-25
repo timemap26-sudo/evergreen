@@ -1,7 +1,9 @@
 // 線上就能做的服務，全部免費：拜拜、念經、禱告、求籤、每日問候。
 // 內容都在這台裝置上播放，不會傳出客人選了什麼；只有六字真言念了幾次會存在這台裝置上，才能一直累積。
+// 用念的計數時，聲音也只在這台裝置上聽，不錄音。
 import { read, say, hush, sfx, music, unlockAudio, share, pickNot, store } from './kit.js';
 import { t, tr, num } from './i18n.js';
+import { listen } from './listen.js';
 
 const screen = document.querySelector('#screen');
 const $ = (s) => screen.querySelector(s);
@@ -142,10 +144,12 @@ const whoMenu = (title, back, then) => choose({ title, ask: '想為誰祈福？'
 function guanyin(back, bless) {
   show(`<div class="bless mantra"><button class="pill" id="back">${t('結束')}</button><button class="altar" id="tap" aria-label="${t('我念了一次')}">${shrine()}</button>
     <section><p class="step">${t('觀音菩薩')}</p><h1 class="line">${t(MANTRA)}</h1><p class="sum"><span>${t('累積')}</span> <b id="all"></b> <span>${t('次')}</span></p><p class="count" id="day"></p>
-      <div class="row"><button class="big" id="lead">${t('跟著一起念')}</button><button class="big alt" id="one">${t('我念了一次')}</button></div>
+      <p class="ear" id="ear" role="status" hidden><i></i><span></span></p>
+      <div class="row"><button class="big" id="hear"></button><button class="big alt" id="lead"></button></div>
       <button class="pill" id="wish">${t('上香祈福')}</button></section></div>`);
-  const token = my, on = () => token === my, box = $('.bless'), dots = screen.querySelectorAll('.bead');
-  let leading = 0, last = 0, wake = null;
+  const token = my, box = $('.bless'), dots = screen.querySelectorAll('.bead'), ear = $('#ear');
+  const FULL = '念滿一圈，一百零八次了。';
+  let mode = '', run = 0, last = 0, wake = null, mic = null, idle = 0;
   const draw = () => {
     const { total, today } = store.chant, lit = total && (total % RING || RING);
     $('#all').textContent = num(total);
@@ -159,35 +163,71 @@ function guanyin(back, bless) {
     if (store.chant.total % RING) return false;
     sfx.bell(); return true;
   };
-  const FULL = '念滿一圈，一百零八次了。';
-  const stop = () => { leading = 0; hush(); music(false); $('#lead').textContent = t('跟著一起念'); $('#one').hidden = $('#wish').hidden = false; $('#tap').disabled = false; };
+  const note = (s, live = false) => { ear.hidden = !s; ear.lastChild.textContent = t(s); ear.classList.toggle('live', live); };
+  // mode：''、'hear' 聽客人念、'lead' 帶著念
+  const set = (m) => {
+    mode = m;
+    $('#hear').textContent = t(m === 'hear' ? '停下來' : '念出聲計數'); $('#lead').textContent = t(m === 'lead' ? '停下來' : '跟著一起念');
+    $('#hear').hidden = m === 'lead'; $('#lead').hidden = m === 'hear'; $('#wish').hidden = !!m; $('#tap').disabled = !!m;
+  };
+  const awake = async () => { // 念的時候螢幕不要變暗
+    if (wake && !wake.released) return;
+    wake = await navigator.wakeLock?.request('screen').catch(() => null);
+    if (!mode) { wake?.release().catch(() => {}); wake = null; }
+  };
+  const halt = () => {
+    run++; mic?.(); mic = null; clearTimeout(idle); document.removeEventListener('visibilitychange', away);
+    hush(); music(false); wake?.release().catch(() => {}); wake = null;
+    if (token === my) { note(''); set(''); }
+  };
+  const away = () => { if (document.hidden) halt(); }; // 切到別的 App 就不聽了
+  const begin = (m) => { halt(); set(m); awake(); const id = run; return () => token === my && run === id; };
+
   const lead = async () => {
-    const id = leading = Date.now(), go = () => on() && leading === id;
-    $('#lead').textContent = t('停下來'); $('#one').hidden = $('#wish').hidden = true; $('#tap').disabled = true;
-    hush(); music(true); sfx.bell(); box.classList.add('lit');
+    const go = begin('lead');
+    music(true); sfx.bell(); box.classList.add('lit');
     await wait(1800);
     while (go()) {
-      if (!wake || wake.released) wake = await navigator.wakeLock?.request('screen').catch(() => null); // 念的時候螢幕不要變暗
-      if (!go()) break;
-      sfx.wood(); await wait(260);
+      awake(); sfx.wood(); await wait(260);
       if (!go() || !await read(MANTRA) || !go()) break; // 念完才算；被停下來的那一次不算
       const full = add();
       await wait(full ? 2200 : 700);
       if (full && go()) { await read(FULL); await wait(500); }
     }
-    if (!leading || leading === id || !on()) { wake?.release().catch(() => {}); wake = null; }
   };
-  const one = () => {
+  const hear = async () => {
+    const go = begin('hear');
+    const rest = () => { clearTimeout(idle); idle = setTimeout(() => { if (go()) { halt(); note('很久沒聽到您念，先停下來了。'); } }, 300000); };
+    note('準備中，請稍等');
+    let stop;
+    try {
+      stop = await listen({
+        onCount: () => { if (go()) { add(); awake(); rest(); } },
+        onLevel: (v) => ear.style.setProperty('--v', v.toFixed(2)),
+        onEnd: () => { if (go()) { halt(); note('麥克風停下來了，請再按一次。'); } },
+      });
+    } catch (e) {
+      if (!go()) return;
+      const why = e.message === 'load' ? '下載不到，請連上網路再試一次。' : '麥克風還沒打開。請允許使用麥克風，或念好按一下觀音像。';
+      halt(); note(why); say(why); return;
+    }
+    if (!go()) return stop();
+    mic = stop; rest(); document.addEventListener('visibilitychange', away);
+    note('我在聽，請念出聲音', true); say('我在聽，請念出聲音');
+  };
+  const tap = () => {
     unlockAudio();
-    if (leading || Date.now() - last < 500) return; // 手抖連按兩下只算一次
-    last = Date.now(); hush(); sfx.wood();
+    if (mode || Date.now() - last < 500) return; // 手抖連按兩下只算一次
+    last = Date.now(); note(''); hush(); sfx.wood();
     if (add()) say(FULL);
   };
-  draw();
-  $('#back').onclick = leave(back); $('#wish').onclick = leave(bless);
-  $('#lead').onclick = () => { unlockAudio(); if (leading) stop(); else lead(); };
-  $('#tap').onclick = $('#one').onclick = one;
-  say('念一次，記一次。可以跟著我念，也可以自己念，念好就按一下觀音像。');
+  draw(); set('');
+  const out = (fn) => leave(() => { halt(); fn(); });
+  $('#back').onclick = out(back); $('#wish').onclick = out(bless);
+  $('#lead').onclick = () => { unlockAudio(); if (mode) halt(); else lead(); };
+  $('#hear').onclick = () => { unlockAudio(); if (mode) halt(); else hear(); };
+  $('#tap').onclick = tap;
+  say('念一次，記一次。您念出聲音，我就幫您數。也可以跟著我一起念。');
 }
 
 const incense = (god, w, back) => ritual({ title: '線上拜拜', scene: god === '觀音' ? shrine(false) : temple(god), light: '按一下，點三炷香', bell: sfx.bell, lines: [GODS[god], '今天誠心向您請安。', ...WHO[w], '感謝您的保佑。'], done: '拜好了', note: '心誠就好，祝您平安喜樂。', again: () => incense(god, w, back), back });

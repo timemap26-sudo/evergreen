@@ -241,3 +241,14 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+
+==== sherpa-onnx 2.0.4 (listen/sherpa.js, listen/sherpa.wasm, listen/sherpa-onnx-asr.js) ====
+==== sherpa-onnx-kws-zipformer-wenetspeech-3.3M-2024-01-01 (listen/*.onnx, listen/tokens.txt) ====
+
+Copyright (c) Xiaomi Corporation and the sherpa-onnx authors.
+Licensed under the Apache License, Version 2.0 (full text above).
+https://github.com/k2-fsa/sherpa-onnx
+
+listen/sherpa.js was modified: the Node.js-only file system check was removed and Node's path module
+replaced so that it runs in a browser worker, and the in-memory file system is exposed as Module.FS.
