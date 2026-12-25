@@ -121,6 +121,7 @@ fieldset{border:0;padding:0;min-width:0}legend,.field span{font-size:1.5rem;font
 .art .mini{display:block;width:100%;height:100%;border-radius:50%;background:#6b2f35}
 .mantra{gap:32px}.mantra .line{min-height:0;letter-spacing:.04em;font-size:3.5rem;color:#ffe39a}
 .sum{font-size:1.75rem;font-weight:700;margin-top:14px}.sum b{display:inline-block;font-size:4.75rem;line-height:1.15;color:#ffd98a;font-variant-numeric:tabular-nums}.sum .hit{animation:hit .5s ease-out}
+.ear{display:inline-flex;align-items:center;gap:14px;font-size:1.5rem;font-weight:700;margin-top:6px}.ear[hidden]{display:none}.ear i{flex:none;width:22px;height:22px;border-radius:50%;background:#8b6a55;margin:0 8px}.ear.live i{background:#7fd6a4;box-shadow:0 0 0 calc(2px + 16px*var(--v,0)) #7fd6a455;transition:box-shadow .1s}
 .mantra #wish{color:var(--ink);margin-top:18px}.mantra .bead{stroke-width:1.5}
 @keyframes hit{40%{transform:scale(1.14)}}
 .bead{fill:#7a4a2a;stroke:#c98b4a;stroke-width:3;transition:fill .5s}.bead.on{fill:#f3b63f;stroke:#ffe39a}
